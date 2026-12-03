@@ -86,4 +86,4 @@ mkdir -p ~/.claude/skills && cp -r skills/graph ~/.claude/skills/
 python3 ~/.claude/skills/graph/graph.py install
 ```
 
-`install` adds the hooks to `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`) and leaves your other hooks alone; `uninstall` removes them. Set `GRAPH_LANG=pt` before `install` for Portuguese messages. Needs Python 3 and git.
+`install` adds the hooks to the `settings.json` of the profile the skill sits in (`~/.claude` here; override with `GRAPH_PROFILE`) and leaves your other hooks alone. With several profiles, copy the skill into each one and run its own `install`; `uninstall` removes them. Set `GRAPH_LANG=pt` before `install` for Portuguese messages. Needs Python 3 and git.

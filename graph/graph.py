@@ -9,7 +9,7 @@ import time
 from pathlib import Path
 
 SKILL_DIR = Path(__file__).resolve().parent
-PROFILE = Path(os.environ.get("CLAUDE_CONFIG_DIR") or SKILL_DIR.parents[1]).expanduser()
+PROFILE = Path(os.environ.get("GRAPH_PROFILE") or SKILL_DIR.parents[1]).expanduser()
 HOME = Path(os.environ.get("GRAPH_HOME") or PROFILE / "graph")
 SPECS = HOME / "specs"
 ACTIVE = HOME / "active"
