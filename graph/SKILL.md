@@ -9,7 +9,11 @@ description: Runs a multi-step job as a spec-driven task graph, all the way to t
 G="python3 -I ~/.claude/skills/graph/graph.py"
 $G install                                   # once per profile: writes the hooks into settings.json
 $G start <spec.json> ${CLAUDE_SESSION_ID}    # turns the graph on (or resumes it) in this session
+$G note ${CLAUDE_SESSION_ID} <id> "<note>"   # the task's handoff note (max 5 lines), required
 $G decide ${CLAUDE_SESSION_ID} "<decision>"  # records a choice the user did not make
+$G satisfied ${CLAUDE_SESSION_ID} <id> "<why>"  # a task that was already done
+$G approve ${CLAUDE_SESSION_ID} <id>         # releases what depends on a review point (once the user approves)
+$G replan ${CLAUDE_SESSION_ID} <new.json>    # changes tasks; goal and guardrails stay fixed
 $G report ${CLAUDE_SESSION_ID}               # final table
 $G stop ${CLAUDE_SESSION_ID}                 # turns it off
 $G status
@@ -29,12 +33,23 @@ The point is never having to stop halfway. Before asking, read what the session 
 - **Tasks and order.** Propose the list; the user cuts, merges or reorders it. For each task: this session or an agent (an agent only when the task is independent and fits in one prompt).
 - **Permissions.** Commit, push, PR, deploy, migrations, deleting files, installing dependencies, spending money (paid APIs), sending anything out (messages, email, publishing). Default: no.
 - **Choices that will come up.** Anticipate the likely forks (library A or B, change an old test or not, compatibility, names, UI copy) and ask for the preference now.
-- **How to check each task.** A command that exits 0 when it is done (tests, build, lint, a script). When there is no command, agree on what to look at.
+- **Quality bar.** Prototype, production or library. It sets the default diff budget (800, 400, 300 lines) and which guardrails make sense.
+- **Guardrails.** What must keep holding after EVERY task: the existing test suite, typecheck, lint, no secrets in the diff.
+- **How to check each task.** A command that exits 0 when it is done and that FAILS today (tests, build, lint, a script). When there is no command, agree on what to look at.
+- **Scope of each task.** The folders and files it may change (`paths`).
+- **Review points.** Which tasks the user wants to see before the agent goes on (`autonomy: "checkpoint"`) and which need a reviewer agent (`review: true`).
 - **When stopping is fine.** What justifies `DECISION:` instead of choosing alone.
 
 Write every answer into `answers` in the spec. They are handed over with every task.
 
 ## 2. Spec
+
+Plan like this:
+- **Vertical slices.** Each task cuts through every layer it needs, can be shown on its own and fits in a clean context. No "database only" task followed by a "UI only" task.
+- **Risk first.** What is uncertain (an integration, a core abstraction, something never done before) gets `risk: "high"` and runs early; the easy wins go last.
+- **Wide refactors:** three phases. Expand (the new lives next to the old), migrate in batches (one task per batch), contract (remove the old).
+- **Measured goals** (performance, coverage, size): `metric` with a command, a target and a direction.
+- **Small tasks.** If the expected diff is over the budget, split it.
 
 Write the spec (format below), show a 3 to 6 line summary and turn it on. Do not ask for another ok: the questions were the ok.
 
@@ -44,15 +59,18 @@ Write the spec (format below), show a 3 to 6 line summary and turn it on. Do not
 
 ## 4. Keep going until it is done
 
-- Finished a task: mark its TUI task `completed`. The hook runs `done_when`. Fails: the error comes back, set the task back to `in_progress`, fix it and mark it again. Passes: the next task's spec arrives right away.
+- When a task is released, the hook runs its check once. If it already passes before any work, it proves nothing: make `done_when` stricter (`replan`) or, if the task was really already done, `satisfied`.
+- Finished: `$G note` with up to 5 lines (decisions, files, what is left; with `review: true`, a `review:` line with what the reviewer found) and mark the TUI task `completed`. The hook runs `done_when` and the guardrails, checks that only `paths` changed, the diff size and the `metric`. Fails: the error comes back, set the task back to `in_progress`, fix it and mark it again. Passes: the next task's spec arrives right away, with the notes of the tasks it depends on.
+- Every failed check spends one attempt (3 per task by default, `max_attempts`). Out of attempts: stop with `BLOCKED: [id] <what you tried>`.
+- Review point (`autonomy: "checkpoint"`): when it passes, stop with `WAITING: review of [id]` and a diff summary. Its dependents are released only by `$G approve` after the user approves.
 - Stopped without a reason: the hook hands the current task back with its spec. Keep going.
 - Stop only with a line that starts with `WAITING:` (CI, build, deploy, a background job), `DECISION:` (something the up-front answers do not cover and that cannot be chosen safely) or `BLOCKED:` (a real blocker).
 - Chose something alone (an interpretation, a value, a changed test, a relaxed rule): record it right away with `$G decide` and keep going.
-- Reality changed (a new task, a dependency, a wrong check): edit the spec and run `start` again; the state is kept.
+- Reality changed (a new task, a split, a new order, a wrong check): copy the spec, edit it and run `$G replan`. The goal, the guardrails and the tasks that already passed do not change. The report lists every replan.
 
 ## 5. End
 
-Run `$G report` and show the table, the decisions and what is still open, plus 1 to 3 lines of summary. The Stop hook asks for the report before letting the agent stop. Never say it is done while the table has an open task. Then `$G stop`.
+Run `$G report` and show the table (with attempts), the decisions, the replans, what is still open and the harness improvements for the next graph (checks that would have caught the failures earlier), plus 1 to 3 lines of summary. The Stop hook asks for the report before letting the agent stop. Never say it is done while the table has an open task. Then `$G stop`.
 
 ## Spec format
 
@@ -62,6 +80,12 @@ Run `$G report` and show the table, the decisions and what is still open, plus 1
   "goal": "one sentence with the outcome",
   "cwd": "~/code/project",
   "commit": false,
+  "quality": "production",
+  "max_attempts": 3,
+  "guardrails": [
+    {"name": "tests", "cmd": "npm test"},
+    {"name": "types", "cmd": "npx tsc --noEmit"}
+  ],
   "answers": [
     {"question": "May old tests change?", "answer": "Only when the behavior changed on purpose; record it with decide."}
   ],
@@ -74,7 +98,13 @@ Run `$G report` and show the table, the decisions and what is still open, plus 1
       "spec": "details, files, real cases, what not to do",
       "done_when": ["command that exits 0 when it is done"],
       "depends_on": [],
-      "mode": "session"
+      "mode": "session",
+      "paths": ["src/checkout/", "test/checkout.test.ts"],
+      "risk": "normal",
+      "autonomy": "afk",
+      "review": false,
+      "max_diff_lines": 300,
+      "metric": null
     }
   ]
 }
@@ -83,6 +113,9 @@ Run `$G report` and show the table, the decisions and what is still open, plus 1
 - JSON, not markdown: only the `state` changes while it runs.
 - `done_when` is a command, not an opinion. When no command is possible, describe the check in `goal` and leave the list empty.
 - `mode: "agent"` delegates the task's block to ONE agent; the hook is still the check.
+- `paths`: prefixes or globs. A changed file outside them fails the task.
+- `metric`: `{"cmd": "command that prints a number", "target": 80, "direction": "up"}`. If an attempt makes the number worse, undo that attempt before the next one.
+- `max_diff_lines` and `max_attempts` on a task override the top-level ones.
 - `commit: false` makes the hook block `git commit`, `git push`, `gh pr create` and `gh pr merge` while the graph is active.
 
 ## Rules

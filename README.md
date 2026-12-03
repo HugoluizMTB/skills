@@ -4,37 +4,49 @@ Claude Code skills I use every day.
 
 ## graph
 
-Runs a long job as a graph of tasks written in a spec, one task at a time:
+Runs a long job as a graph of tasks written in a spec, one task at a time, until it is done:
 
-- `/graph` asks every question up front (goal, tasks, permissions, the forks that will come up, how to check each task), using what the session already knows, writes the answers into the spec and creates the tasks in the TUI.
-- Only the current task's spec is injected. The rest is a list of titles until it is their turn.
-- Marking a task completed runs its `done_when` commands. A failure sends the output back and the task is reopened. A pass hands over the next task's spec in the same `PostToolUse` hook on `TaskUpdate`, so it never depends on the order of two hooks. A `PostToolUse` hook on `TaskCreate` maps each TUI task to its spec task.
-- A `Stop` hook hands the current task back, with its spec, every time the agent stops without saying why, until the task passes. It may stop only with a line that starts with `WAITING:` (CI, build, deploy, a background job), `DECISION:` (something the up-front answers do not cover) or `BLOCKED:`. When the graph is done it asks for the report before letting the agent stop.
+- `/graph` asks every question up front, using what the session already knows: goal, tasks, permissions, the forks that will come up, the quality bar, guardrails, the scope of each task, how to check it and where you want to review. The answers go into the spec and travel with every task.
+- Only the current task's spec is handed over, together with the short notes left by the tasks it depends on. The rest is a list of titles until it is their turn. Risky tasks run first.
+- When a task is released its check runs once: a check that already passes proves nothing, so it has to be made stricter or the task marked as already done.
+- Marking a task completed needs a handoff note, then runs its `done_when`, the guardrails that hold for every task, a scope fence (`paths`), a diff budget and, for measured goals, a metric. A failure comes back to the agent and spends one attempt; out of attempts, the agent must stop with `BLOCKED:`. A pass hands over the next task right away.
+- Review points pause the graph with `WAITING:` until you approve; reviewer tasks need a second agent's review in their note.
+- A `Stop` hook hands the current task back, with its spec, every time the agent stops without saying why. It may stop only with a line that starts with `WAITING:`, `DECISION:` (something the answers do not cover) or `BLOCKED:`. When the graph is done it asks for the report first.
+- The goal and the guardrails are fixed; the task list can be replanned, and every replan is logged.
 - With `commit: false`, a `PreToolUse` hook blocks `git commit`, `git push`, `gh pr create` and `gh pr merge` while the graph is active.
+- `graph.py report` prints the tasks with their attempts, the decisions the agent made on its own, the replans, what is still open and which checks would have caught the failures earlier.
 - The hooks live in the profile's `settings.json`, written by `graph.py install`, so they keep working across turns and after compaction. With no active graph they do nothing.
-- Each task can run in the session or be delegated to one agent.
-- `graph.py decide` records every choice the agent made without being asked, and `graph.py report` prints a table of the tasks, those decisions and what is still open, at the end or when the graph is blocked.
 
 ### Flow
 
 ```mermaid
 flowchart TD
-    A["/graph"] --> B["Every question up front<br/>goal, tasks, permissions, forks, checks"]
-    B --> C["Write spec.json with the answers"]
-    C --> D["graph.py start<br/>create TUI tasks, inject the first task only"]
-    D --> E["Work on the current task"]
-    E --> F{"Agent stops?"}
-    F -- "no line WAITING / DECISION / BLOCKED" --> G["Stop hook hands the task back<br/>with its spec"]
-    G --> E
-    F -- "WAITING / DECISION / BLOCKED" --> H["Stop allowed<br/>graph.py report if BLOCKED"]
-    E --> I["Mark TUI task completed"]
-    I --> J{"Hook runs done_when"}
-    J -- "fails" --> K["Error goes back<br/>task reopened"]
-    K --> E
-    J -- "passes" --> L["Same hook saves state<br/>hands over the next ready task"]
-    L --> M{"Tasks left?"}
-    M -- "yes" --> E
-    M -- "no" --> N["Stop hook asks for graph.py report<br/>task table, decisions, what is open"]
+    A["/graph"] --> Q["Every question up front<br/>goal, tasks, permissions, quality bar,<br/>guardrails, scope, checks, review points"]
+    Q --> S["spec.json<br/>answers inside, risky tasks first,<br/>vertical slices"]
+    S --> ST["graph.py start<br/>create the TUI tasks"]
+    ST --> R["Release the next ready task<br/>its spec + notes from its dependencies"]
+    R --> P{"Its check already passes?"}
+    P -- "yes" --> PX["Make the check stricter (replan)<br/>or mark it already done"]
+    PX --> R
+    P -- "no, as it should" --> W["Work on the task"]
+    W --> STP{"Agent stops?"}
+    STP -- "no WAITING / DECISION / BLOCKED line" --> HB["Stop hook hands the task back<br/>with its spec"]
+    HB --> W
+    STP -- "WAITING / DECISION / BLOCKED" --> PAUSE["Pause"]
+    W --> N["graph.py note, then mark the TUI task completed"]
+    N --> V{"done_when + guardrails<br/>+ scope + diff budget + metric"}
+    V -- "fails" --> AT{"Attempts left?"}
+    AT -- "yes" --> W
+    AT -- "no" --> BL["BLOCKED: what was tried"]
+    BL --> REP
+    V -- "passes" --> CP{"Review point?"}
+    CP -- "yes" --> WA["WAITING: review<br/>graph.py approve"]
+    WA --> M
+    CP -- "no" --> M{"Tasks left?"}
+    M -- "yes" --> R
+    M -- "no" --> REP["graph.py report<br/>tasks, attempts, decisions, replans,<br/>open, harness improvements"]
+    W -.->|plan changed| RP["graph.py replan<br/>goal and guardrails fixed"]
+    RP -.-> R
 ```
 
 ### One task, hook by hook
@@ -43,18 +55,22 @@ flowchart TD
 sequenceDiagram
     participant Agent
     participant Hooks as graph.py hooks
+    participant Repo as repository
     participant State as spec.state.json
+    Hooks->>Repo: run the task's check once
+    Hooks-->>Agent: task spec, dependency notes, warning if the check already passes
     Agent->>Hooks: Bash git commit (commit false)
     Hooks-->>Agent: blocked, keep it in the working tree
-    Agent->>Hooks: graph.py decide "chose X"
-    Hooks->>State: decision recorded
+    Agent->>Hooks: graph.py note and graph.py decide
+    Hooks->>State: note and decision saved
     Agent->>Hooks: TaskUpdate status completed
-    Hooks->>Hooks: runs done_when
-    alt check fails
-        Hooks-->>Agent: decision block with the failing output
-    else check passes
+    Hooks->>Repo: done_when, guardrails, git status for scope and diff, metric
+    alt something fails
+        Hooks->>State: one attempt spent
+        Hooks-->>Agent: decision block with the failing output (or BLOCKED when out of attempts)
+    else everything passes
         Hooks->>State: task done, checkpoint
-        Hooks-->>Agent: additionalContext with the next task spec
+        Hooks-->>Agent: next task spec (or WAITING for review)
     end
     Agent->>Hooks: Stop without WAITING / DECISION / BLOCKED
     Hooks-->>Agent: decision block with the current task spec again
@@ -70,4 +86,4 @@ mkdir -p ~/.claude/skills && cp -r skills/graph ~/.claude/skills/
 python3 ~/.claude/skills/graph/graph.py install
 ```
 
-`install` adds the hooks to `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`) and leaves your other hooks alone; `uninstall` removes them. Set `GRAPH_LANG=pt` before `install` for Portuguese messages. Needs Python 3.
+`install` adds the hooks to `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`) and leaves your other hooks alone; `uninstall` removes them. Set `GRAPH_LANG=pt` before `install` for Portuguese messages. Needs Python 3 and git.
