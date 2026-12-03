@@ -1,72 +1,78 @@
 ---
 name: graph
-description: Runs a multi-step job as a spec-driven task graph (LangGraph ideas + harness engineering). Asks questions grounded in the session, writes the spec as JSON, creates the tasks in the TUI and injects only the current task's spec; every completed task must pass a real check (hook) before the next one is released, and a Stop hook keeps the agent from stopping silently. Use when the user types /graph, asks to "run this as a graph", "work from a spec", "one task at a time", or wants a long job to keep moving without babysitting.
-hooks:
-  TaskCompleted:
-    - hooks:
-        - type: command
-          command: python3 -I ~/.claude/skills/graph/graph.py hook-task-completed
-          timeout: 600
-  PostToolUse:
-    - matcher: TaskUpdate
-      hooks:
-        - type: command
-          command: python3 -I ~/.claude/skills/graph/graph.py hook-task-update
-  PreToolUse:
-    - matcher: Bash
-      hooks:
-        - type: command
-          command: python3 -I ~/.claude/skills/graph/graph.py hook-bash-guard
-  Stop:
-    - hooks:
-        - type: command
-          command: python3 -I ~/.claude/skills/graph/graph.py hook-stop
+description: Runs a multi-step job as a spec-driven task graph, all the way to the end without nudging. Asks EVERY question up front, writes the answers into a JSON spec, creates the tasks in the TUI and hands over only the current task's spec; every completed task must pass a real check before the next one is released, and a Stop hook hands the work back while a task is open. Use when the user types /graph, asks to "run this as a graph", "work from a spec", "one task at a time", "go until it's done", or wants a long job to keep moving without babysitting.
 ---
 
 # /graph
 
 ```
-python3 -I ~/.claude/skills/graph/graph.py start <spec.json> ${CLAUDE_SESSION_ID}
-python3 -I ~/.claude/skills/graph/graph.py status
-python3 -I ~/.claude/skills/graph/graph.py decide ${CLAUDE_SESSION_ID} "<decision>"
-python3 -I ~/.claude/skills/graph/graph.py report ${CLAUDE_SESSION_ID}
-python3 -I ~/.claude/skills/graph/graph.py stop ${CLAUDE_SESSION_ID}
+G="python3 -I ~/.claude/skills/graph/graph.py"
+$G install                                   # once per profile: writes the hooks into settings.json
+$G start <spec.json> ${CLAUDE_SESSION_ID}    # turns the graph on (or resumes it) in this session
+$G decide ${CLAUDE_SESSION_ID} "<decision>"  # records a choice the user did not make
+$G report ${CLAUDE_SESSION_ID}               # final table
+$G stop ${CLAUDE_SESSION_ID}                 # turns it off
+$G status
 ```
 
-Specs live in `graph/specs/<slug>.json` inside the Claude profile the skill is installed in (`~/.claude/graph/specs/` by default; override with `GRAPH_HOME`). The state (what passed, retries) sits next to it in `<slug>.state.json`. The state is the checkpoint: running `start` again resumes where it stopped.
+Specs live in `graph/specs/<slug>.json` inside the Claude profile the skill is installed in (`~/.claude/graph/specs/` by default; override with `GRAPH_HOME`). The state (what passed, retries, decisions) sits next to it in `<slug>.state.json`. The state is the checkpoint: running `start` again resumes where it stopped.
 
-## Flow
+## 0. Hooks installed?
 
-1. **Questions (one round, AskUserQuestion, grounded in the session).** Before asking, read what the session already knows (tickets, reports, files) and offer those answers as the recommended option. Only ask what changes the graph:
-   - the goal and what is out of scope;
-   - the tasks and their order (propose the list; the user cuts or edits);
-   - for each task: **this session or an agent** (an agent only when the task is independent and fits in one prompt);
-   - **may it commit, push or open PRs?** Default: no;
-   - how to check each task (a command that exits 0 when it is done).
-2. **Write the spec** in the format below and show a 3 to 6 line summary. Continue only after the user says ok.
-3. **Start:** `graph.py start <spec> ${CLAUDE_SESSION_ID}`. Create the TUI tasks with exactly the subjects the command prints (`[id] title`) and begin with the current task.
-4. **Move:** when a task is finished, mark its TUI task `completed`. The hook runs `done_when`; if it fails, the task stays open with the error and you fix it. If it passes, the next task's spec arrives with the tool result.
-5. **Stop** only with a line `WAITING:` (CI, build, deploy), `DECISION:` (question for the user) or `BLOCKED:` (a real blocker). Stopping without one makes the hook hand the task back (at most 3 times per task).
-6. **Decided something on your own?** Record it right away with `graph.py decide`: any choice the user did not explicitly ask for (reading of a requirement, a value you picked, an old test you changed, a rule you relaxed).
-7. **End or BLOCKED:** run `graph.py report` and show the task table, the recorded decisions and what is still open, plus 1 to 3 lines of summary. Never say everything is solved while the table has an open task.
-8. **Reality changed?** Edit the spec (tasks, dependencies, checks) and run `start` again. To turn it off: `graph.py stop`.
+The hooks live in the profile's `settings.json`, not in this skill, so they keep working after compaction and across turns. If `grep -q "graph.py hook-stop" ~/.claude/settings.json` fails, run `$G install` first (`GRAPH_LANG=pt $G install` for Portuguese messages). With no active graph the hooks do nothing.
+
+## 1. Questions: one round, everything at once
+
+The point is never having to stop halfway. Before asking, read what the session already knows (the request, files, tickets, reports) and bring each question with the recommended answer as the first option. Ask in ONE AskUserQuestion call (up to 4 questions; if more are needed, a second call right after, still before starting). Cover:
+
+- **Goal and out of scope.** What counts as done for the whole job.
+- **Tasks and order.** Propose the list; the user cuts, merges or reorders it. For each task: this session or an agent (an agent only when the task is independent and fits in one prompt).
+- **Permissions.** Commit, push, PR, deploy, migrations, deleting files, installing dependencies, spending money (paid APIs), sending anything out (messages, email, publishing). Default: no.
+- **Choices that will come up.** Anticipate the likely forks (library A or B, change an old test or not, compatibility, names, UI copy) and ask for the preference now.
+- **How to check each task.** A command that exits 0 when it is done (tests, build, lint, a script). When there is no command, agree on what to look at.
+- **When stopping is fine.** What justifies `DECISION:` instead of choosing alone.
+
+Write every answer into `answers` in the spec. They are handed over with every task.
+
+## 2. Spec
+
+Write the spec (format below), show a 3 to 6 line summary and turn it on. Do not ask for another ok: the questions were the ok.
+
+## 3. Turn it on
+
+`$G start <spec> ${CLAUDE_SESSION_ID}`. Create the TUI tasks with exactly the subjects the command prints (`[id] title`), mark the current one `in_progress` and start.
+
+## 4. Keep going until it is done
+
+- Finished a task: mark its TUI task `completed`. The hook runs `done_when`. Fails: the error comes back, set the task back to `in_progress`, fix it and mark it again. Passes: the next task's spec arrives right away.
+- Stopped without a reason: the hook hands the current task back with its spec. Keep going.
+- Stop only with a line that starts with `WAITING:` (CI, build, deploy, a background job), `DECISION:` (something the up-front answers do not cover and that cannot be chosen safely) or `BLOCKED:` (a real blocker).
+- Chose something alone (an interpretation, a value, a changed test, a relaxed rule): record it right away with `$G decide` and keep going.
+- Reality changed (a new task, a dependency, a wrong check): edit the spec and run `start` again; the state is kept.
+
+## 5. End
+
+Run `$G report` and show the table, the decisions and what is still open, plus 1 to 3 lines of summary. The Stop hook asks for the report before letting the agent stop. Never say it is done while the table has an open task. Then `$G stop`.
 
 ## Spec format
 
 ```json
 {
-  "name": "checkout-refactor",
+  "name": "lv-match-fixes",
   "goal": "one sentence with the outcome",
-  "cwd": "~/code/my-app",
+  "cwd": "~/code/project",
   "commit": false,
+  "answers": [
+    {"question": "May old tests change?", "answer": "Only when the behavior changed on purpose; record it with decide."}
+  ],
   "rules": ["rules that apply to every task"],
   "tasks": [
     {
       "id": "t1",
       "title": "short imperative title",
-      "goal": "what is true when it is done",
+      "goal": "what changes when it is done",
       "spec": "details, files, real cases, what not to do",
-      "done_when": ["a command that exits 0 when it is done"],
+      "done_when": ["command that exits 0 when it is done"],
       "depends_on": [],
       "mode": "session"
     }
@@ -74,13 +80,13 @@ Specs live in `graph/specs/<slug>.json` inside the Claude profile the skill is i
 }
 ```
 
-- JSON, not Markdown: models rewrite Markdown easily; here only the state file changes while it runs.
-- `done_when` is a command, not an opinion. If no command fits, describe the manual check in `goal` and leave the list empty.
-- `mode: "agent"` delegates the task to ONE agent with the task block; the hook still does the checking.
+- JSON, not markdown: only the `state` changes while it runs.
+- `done_when` is a command, not an opinion. When no command is possible, describe the check in `goal` and leave the list empty.
+- `mode: "agent"` delegates the task's block to ONE agent; the hook is still the check.
 - `commit: false` makes the hook block `git commit`, `git push`, `gh pr create` and `gh pr merge` while the graph is active.
 
 ## Rules
 
-- The hooks only act in the session that has an active graph; everywhere else they do nothing.
+- The hooks act only in the session with an active graph.
 - Never edit `<slug>.state.json` by hand to "pass" a task.
-- When the graph is done, report in a few lines and run `stop`.
+- The Stop hook has a safety cap (25 hand-backs per task) so it never spins forever; getting close to it means `BLOCKED:`.
