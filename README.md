@@ -2,6 +2,16 @@
 
 Claude Code skills I use every day.
 
+## baked-scenes
+
+Makes photo-like interactive 3D scenes for the browser. The set is modelled in Python and path traced in Blender/Cycles; insects, dust, water or a flashlight run live on top in Three.js, lit by the render itself. The result is one offline HTML file and card-size PNGs. The skill carries a working project with three example scenes.
+
+```bash
+mkdir -p ~/.claude/skills && cp -r skills/baked-scenes ~/.claude/skills/
+```
+
+Needs `uv`, Node and about 1.5 GB for Blender's Python module.
+
 ## game-maker
 
 Makes realistic 3D games and scenes for the browser: light, materials, world, camera, animation, physics, sound, performance, and a capture-and-fix loop for the visuals.
