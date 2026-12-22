@@ -2,6 +2,14 @@
 
 Claude Code skills I use every day.
 
+## game-maker
+
+Makes realistic 3D games and scenes for the browser: light, materials, world, camera, animation, physics, sound, performance, and a capture-and-fix loop for the visuals.
+
+```bash
+mkdir -p ~/.claude/skills && cp -r skills/game-maker ~/.claude/skills/
+```
+
 ## graph
 
 Runs a long job as a graph of tasks written in a spec, one task at a time, until it is done:
