@@ -1,0 +1,70 @@
+{
+  "format": "9:16",
+  "fps": 30,
+  "note": "Illustrative data",
+  "brand": {
+    "name": "Your Brand",
+    "url": "yourbrand.com",
+    "logo": "assets/logo.svg",
+    "font": "assets/Archivo.ttf",
+    "background": "#f4f5f7",
+    "surface": "#ffffff",
+    "text": "#12151a",
+    "muted": "#5d6470",
+    "accent": "#0b5fff",
+    "onAccent": "#ffffff",
+    "success": "#13733a"
+  },
+  "audio": { "bed": true, "music": null, "musicStart": 0, "voice": [] },
+  "scenes": [
+    {
+      "type": "clip",
+      "duration": 3.4,
+      "src": null,
+      "describe": "Clip 1: a person asks for an invoice from the car",
+      "focus": [0.5, 0.42],
+      "exit": "push",
+      "captions": [
+        { "at": 0.2, "text": "Can you invoice Marina" },
+        { "at": 1.3, "text": "for today's job?" },
+        { "at": 2.5, "text": "" }
+      ]
+    },
+    {
+      "type": "chat",
+      "duration": 6.2,
+      "title": "Assistant",
+      "status": "connected",
+      "messages": [
+        { "at": 0.0, "from": "user", "text": "Can you invoice Marina for today's job?" },
+        {
+          "at": 1.0,
+          "from": "app",
+          "title": "Invoice preview",
+          "value": "$800.00",
+          "text": "Marina Costa, maintenance service",
+          "approve": { "at": 3.0, "label": "Approve", "done": "Invoice sent" }
+        },
+        { "at": 4.0, "from": "app", "text": "Sent to Marina by email." }
+      ]
+    },
+    {
+      "type": "list",
+      "duration": 4.8,
+      "counter": ["invoice sent", "invoices sent"],
+      "before": "Sale approved",
+      "after": "Invoice sent",
+      "rows": [
+        ["Online store", "$89.00"],
+        ["Course", "$297.00"],
+        ["Subscription", "$129.00"],
+        ["Marketplace", "$480.00"],
+        ["Online store", "$350.00"],
+        ["Course", "$650.00"],
+        ["Subscription", "$129.00"]
+      ]
+    },
+    { "type": "title", "duration": 2.4, "lines": ["You approve.", "It gets done."] },
+    { "type": "end", "duration": 2.8, "line": "Invoicing from the chat you already use" }
+  ]
+}

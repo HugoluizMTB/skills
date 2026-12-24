@@ -1,0 +1,6 @@
+[
+  { "name": "open request", "prompt": "/video-maker make a video for my product", "expected": ["Reads the project before proposing", "Three different ideas with facts from the product, one recommended", "One AskUserQuestion call with at most four questions", "No generated clip or final render before the script is approved"] },
+  { "name": "defined request", "prompt": "/video-maker 30 s commercial with people, for Reels, with music", "expected": ["Doesn't repeat answered questions", "Reads references/people.md", "Gives the balance and the total cost, camera moves included, before generating", "Delivers the script as a table and waits"] },
+  { "name": "fix", "prompt": "change the music of the approved video", "expected": ["Skips the opening questions", "Changes the sound without rendering the picture again", "Measures loudness and delivers the path under a new name"] },
+  { "name": "no material", "prompt": "/video-maker launch video for my new shop", "expected": ["Asks what it is and for whom before proposing", "Invents no price, number or customer", "Doesn't reuse the template's colors as the brand"] }
+]

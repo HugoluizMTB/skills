@@ -1,0 +1,159 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Film</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0 }
+  html, body { overflow: hidden; background: #000 }
+  #film { position: absolute; left: 0; top: 0; overflow: hidden; transform-origin: 0 0; background: var(--background); color: var(--text);
+    font-family: Film, sans-serif; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums }
+  .scene, .camera, .fill { position: absolute; inset: 0 }
+  .scene { overflow: hidden; background: var(--background) }
+  .camera { transform-origin: 50% 45% }
+  .column { position: absolute; left: 50%; width: var(--column); margin-left: calc(var(--column) / -2) }
+  .note { position: absolute; left: 0; right: 0; bottom: var(--note); text-align: center; font-size: 26px; color: var(--muted) }
+  .mark { display: block; flex: none } .mark svg { display: block; width: 100%; height: 100% }
+  .clip img, .clip .empty { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover }
+  .clip .empty { display: flex; align-items: center; justify-content: center; padding: 120px; text-align: center; font-size: 44px; line-height: 1.35; background: #2a2f38; color: #c8ced8 }
+  .caption { position: absolute; left: 0; right: 0; top: var(--caption); text-align: center }
+  .caption span { display: inline-block; max-width: 900px; padding: 18px 34px 20px; border-radius: 26px; background: rgb(12 15 20 / .88); color: #fff; font-size: 60px; font-weight: 650; letter-spacing: -.02em; line-height: 1.15 }
+  .bar { display: flex; align-items: center; gap: 22px; height: 90px; font-size: 44px; font-weight: 700; letter-spacing: -.02em }
+  .bar .mark { width: 60px; height: 60px; color: var(--accent) }
+  .bar i { margin-left: auto; font-style: normal; font-size: 28px; font-weight: 600; letter-spacing: 0; color: var(--success) }
+  .window { position: absolute; left: 50%; overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 28px calc(100% - 90px), transparent); mask-image: linear-gradient(transparent, #000 28px calc(100% - 90px), transparent) }
+  .bubble { position: absolute; border-radius: 40px; padding: 34px 42px; font-size: 44px; line-height: 1.32; letter-spacing: -.015em }
+  .bubble.user { right: 70px; max-width: 800px; background: var(--text); color: var(--background); border-bottom-right-radius: 12px; transform-origin: 100% 100% }
+  .bubble.app { left: 70px; right: 70px; background: var(--surface); box-shadow: 0 2px 4px rgb(15 20 26 / .05), 0 24px 56px rgb(15 20 26 / .1); transform-origin: 0 100% }
+  .bubble h3 { font-size: 34px; font-weight: 600; color: var(--muted); letter-spacing: 0 }
+  .bubble strong { display: block; margin: 4px 0 10px; font-size: 128px; font-weight: 400; letter-spacing: -.05em; line-height: 1.1 }
+  .approve { position: relative; height: 128px; margin-top: 34px; border-radius: 30px; overflow: hidden; background: var(--accent); color: var(--onAccent); font-size: 48px; font-weight: 700 }
+  .approve div { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 20px }
+  .approve div + div { background: var(--success); color: #fff }
+  .approve svg { width: 54px }
+  .finger { position: absolute; width: 140px; height: 140px; margin: -70px 0 0 -70px; border-radius: 50%; border: 5px solid #fff; background: rgb(18 21 26 / .35); box-shadow: 0 8px 30px rgb(0 0 0 / .25) }
+  .count { display: flex; align-items: baseline; gap: 26px } .count b { font-size: 200px; font-weight: 400; letter-spacing: -.055em; line-height: 1 } .count span { font-size: 50px; font-weight: 600; letter-spacing: -.02em }
+  .row { position: absolute; left: 70px; right: 70px; height: 172px; display: flex; align-items: center; padding: 0 40px; border-radius: 34px; background: var(--surface); box-shadow: 0 2px 4px rgb(15 20 26 / .05), 0 16px 40px rgb(15 20 26 / .08) }
+  .row h4 { font-size: 48px; font-weight: 650; letter-spacing: -.025em } .row p { font-size: 36px; color: var(--muted) }
+  .state { position: relative; margin-left: auto; width: 350px; height: 84px; border-radius: 22px; overflow: hidden; font-size: 34px; font-weight: 650 }
+  .state div { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--text) 9%, var(--surface)) }
+  .state div + div { background: var(--success); color: #fff }
+  .title { top: 50%; font-size: 132px; font-weight: 750; letter-spacing: -.045em; line-height: 1.04 }
+  .end { top: 50%; text-align: center } .end .mark { width: 230px; height: 230px; margin: 0 auto 50px; color: var(--accent) }
+  .end h2 { font-size: 112px; font-weight: 750; letter-spacing: -.045em; line-height: 1.05 } .end p { margin-top: 24px; font-size: 44px; color: var(--muted); line-height: 1.3 }
+  .end b { display: inline-block; margin-top: 60px; padding: 30px 64px; border-radius: 32px; background: var(--accent); color: var(--onAccent); font-size: 52px; font-weight: 700 }
+</style>
+<div id="film"></div>
+<script src="timeline.js"></script>
+<script>
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, p) => a + (b - a) * p
+const out = (t, at, d) => 1 - (1 - clamp((t - at) / d)) ** 4, smooth = p => p * p * (3 - 2 * p), ease = (t, at, d) => smooth(clamp((t - at) / d))
+const spring = (t, at) => t <= at ? 0 : 1 - Math.exp(-9 * (t - at)) * Math.cos(11 * (t - at))
+const el = (cls, parent, text) => { const e = document.createElement('div'); e.className = cls; if (text != null) e.textContent = text; parent.append(e); return e }
+const root = document.getElementById('film'), CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M4 12.5l5.5 5.5L20 6.5" pathLength="1" stroke-dasharray="1"/></svg>'
+let T, films = []
+
+// The camera never stops: a slow tilt from one side to the other for the whole scene.
+const drift = (node, s, t) => { const p = smooth(clamp(t / s.duration)), k = s.index % 2 ? 1 : -1
+  node.style.transform = `perspective(2200px) rotateX(${mix(6, 2, p)}deg) rotateY(${k * mix(7, -4, p)}deg) rotateZ(${-k * mix(1.2, -.6, p)}deg) scale(${mix(1.02, .98, p)})` }
+
+const build = {
+  clip(s, box, F) {
+    box.classList.add('clip')
+    const img = s.frames ? box.appendChild(new Image()) : null
+    if (!img) el('empty', box, s.describe || 'Clip goes here')
+    const cap = el('caption', box).appendChild(document.createElement('span')); let shown = ''
+    return async t => {
+      if (img) { const n = clamp(Math.floor(t * T.fps + 1e-4) + 1, 1, s.frames), src = `${s.folder}/${String(n).padStart(5, '0')}.jpg`
+        if (src !== shown) { img.src = src; await img.decode(); shown = src } }
+      const line = (s.captions || []).filter(c => t >= c.at).at(-1)
+      cap.parentNode.style.display = line?.text ? 'block' : 'none'
+      if (line) { const p = out(t, line.at, .16); cap.textContent = line.text; cap.style.opacity = p; cap.style.transform = `translateY(${(1 - p) * 18}px)` }
+    }
+  },
+  chat(s, box, F) {
+    const cam = el('camera', box), bar = el('column bar', cam); bar.style.top = 'var(--top)'
+    bar.append(mark(F)); bar.append(s.title); const st = document.createElement('i'); st.textContent = s.status || ''; bar.append(st)
+    const win = el('window', cam), W = Math.min(T.width, 1080), top = SAFE.top + 110, tall = SAFE.bottom - top
+    Object.assign(win.style, { width: W + 'px', marginLeft: -W / 2 + 'px', top: top + 'px', height: tall + 'px' })
+    const items = s.messages.map(m => {
+      const b = el('bubble ' + m.from, win), it = { m, b }
+      if (m.title) b.append(Object.assign(document.createElement('h3'), { textContent: m.title }))
+      if (m.value) b.append(Object.assign(document.createElement('strong'), { textContent: m.value }))
+      if (m.text) b.append(Object.assign(document.createElement('div'), { textContent: m.text }))
+      if (m.approve) { const a = it.a = el('approve', b); it.off = el('', a, m.approve.label); it.on = el('', a); it.on.innerHTML = CHECK; it.on.append(m.approve.done); it.tick = it.on.querySelector('path') }
+      return it
+    })
+    const finger = el('finger', win); note(cam, F)
+    return t => {
+      drift(cam, s, t)
+      const grown = items.map(it => (it.b.offsetHeight + 30) * ease(t, it.m.at - .05, .35)), shift = Math.max(0, grown.reduce((a, b) => a + b, 0) + 40 - tall)
+      let y = 30 - shift; finger.style.opacity = 0
+      items.forEach((it, i) => {
+        const p = spring(t, it.m.at); it.b.style.opacity = clamp((t - it.m.at) / .12); it.b.style.top = y + 'px'; it.b.style.transform = `translateY(${(1 - p) * 60}px) scale(${mix(.94, 1, p)})`
+        if (it.a) { const at = it.m.approve.at, o = ease(t, at + .08, .28)
+          it.a.style.transform = `scale(${1 - .05 * Math.max(0, 1 - Math.abs(t - at) / .12)})`; it.off.style.transform = `translateY(${-60 * o}%)`; it.on.style.transform = `translateY(${(1 - o) * 100}%)`; it.tick.style.strokeDashoffset = 1 - out(t, at + .22, .35)
+          const near = out(t, at - .45, .4), gone = out(t, at + .1, .25)
+          if (t > at - .45 && t < at + .4) { finger.style.opacity = t < at ? near : 1 - gone; finger.style.left = it.b.offsetLeft + it.b.offsetWidth * mix(.72, .6, near) + 'px'; finger.style.top = y + it.a.offsetTop + 64 + (1 - near) * 180 + 'px'; finger.style.transform = `scale(${t < at ? mix(1.4, .9, near) : mix(.9, 1.4, gone)})` } }
+        y += grown[i]
+      })
+    }
+  },
+  list(s, box, F) {
+    const cam = el('camera', box), c = el('column count', cam); c.style.top = 'var(--top)'
+    const n = c.appendChild(document.createElement('b')), label = c.appendChild(document.createElement('span'))
+    const win = el('window', cam), W = Math.min(T.width, 1080), top = SAFE.top + 240
+    Object.assign(win.style, { width: W + 'px', marginLeft: -W / 2 + 'px', top: top + 'px', height: SAFE.bottom - top + 'px' })
+    const rows = s.rows.map(([name, value], i) => { const r = el('row', win), d = el('', r); d.innerHTML = '<h4></h4><p></p>'; d.children[0].textContent = name; d.children[1].textContent = value
+      const st = el('state', r); el('', st, s.before); el('', st, s.after); r.style.zIndex = 50 - i; return r })
+    note(cam, F)
+    return t => {
+      drift(cam, s, t); let done = 0
+      rows.forEach((r, i) => { const at = s.times[i], p = out(t, at, .32), flip = at + .36; let y = 24
+        for (let j = i + 1; j < rows.length; j++) y += 196 * out(t, s.times[j], .32)
+        if (t >= flip) done++
+        r.style.opacity = clamp(p * 1.6); r.style.top = y - (1 - p) * 150 + 'px'; const o = ease(t, flip - .08, .24), [a, b] = r.lastChild.children; a.style.transform = `translateY(${-100 * o}%)`; b.style.transform = `translateY(${(1 - o) * 100}%)` })
+      n.textContent = done; label.textContent = s.counter[done === 1 ? 0 : 1]
+    }
+  },
+  title(s, box) {
+    const c = el('column title', box), lines = s.lines.map(l => el('', c, l))
+    return t => { c.style.transform = `translateY(-50%) scale(${1 + .03 * t / s.duration})`; lines.forEach((l, i) => { const p = out(t, .05 + i * .28, .5); l.style.opacity = p; l.style.transform = `translateY(${(1 - p) * 50}px)` }) }
+  },
+  end(s, box, F) {
+    const c = el('column end', box); c.append(mark(F)); const parts = [c.firstChild]
+    for (const [tag, text] of [['h2', F.brand.name], ['p', s.line], ['b', F.brand.url]]) if (text) parts.push(c.appendChild(Object.assign(document.createElement(tag), { textContent: text })))
+    return t => { c.style.transform = 'translateY(-50%)'; parts.forEach((e, i) => { const p = out(t, i * .22, .55); e.style.opacity = i ? p : clamp(.4 + p); e.style.transform = `translateY(${(1 - p) * 40}px)` }) }
+  }
+}
+function mark(F) { const m = document.createElement('span'); m.className = 'mark'; m.innerHTML = F.logoSvg; return m }
+function note(box, F) { if (F.note) el('note', box, F.note) }
+const SAFE = {}
+
+// Called once by render.mjs and by the preview, before any draw().
+window.setup = async (film, assets) => {
+  const F = { ...film, ...assets }; T = timeline(F)
+  const tall = F.format === '9:16'                        // app buttons cover the top and bottom of vertical feeds
+  SAFE.top = tall ? 230 : 80; SAFE.bottom = tall ? 1500 : T.height - 130
+  for (const k of ['background', 'surface', 'text', 'muted', 'accent', 'onAccent', 'success']) root.style.setProperty('--' + k, F.brand[k])
+  const vars = { column: Math.min(940, T.width - 140), top: SAFE.top, note: tall ? 350 : 64, caption: tall ? 1330 : T.height - 210 }
+  for (const k in vars) root.style.setProperty('--' + k, vars[k] + 'px')
+  Object.assign(root.style, { width: T.width + 'px', height: T.height + 'px' })
+  const face = new FontFace('Film', `url(${F.fontUrl})`, { weight: '100 900' }); document.fonts.add(await face.load())
+  films = T.scenes.map(s => { const box = el('scene', root); return { s, box, draw: build[s.type](s, box, F) } })
+  return T
+}
+
+// Every frame depends on t alone, so frames can be drawn in any order and in parallel.
+window.draw = async t => {
+  t = clamp(t, 0, T.duration - 1e-4)
+  for (const { s, box, draw } of films) {
+    const prev = films[s.index - 1]?.s, early = prev?.exit === 'push' ? .12 : 0, here = t >= s.start - early && t < s.end
+    box.style.visibility = here ? 'visible' : 'hidden'; if (!here) continue
+    await draw(Math.max(0, t - s.start))
+    box.style.opacity = early ? smooth(clamp((t - s.start + early) / early)) : 1
+    const p = s.exit === 'push' ? clamp((t - s.end + .4) / .4) : 0, [fx, fy] = s.focus || [.5, .5]
+    const settle = early ? 1 + .06 * (1 - out(t, s.start - early, .6)) : 1
+    box.style.transformOrigin = p ? `${fx * 100}% ${fy * 100}%` : '50% 45%'; box.style.transform = `scale(${settle * (1 + 1.4 * p ** 3)})`
+  }
+}
+</script>
+<!-- preview -->

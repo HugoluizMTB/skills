@@ -105,3 +105,19 @@ python3 ~/.claude/skills/graph/graph.py install
 ```
 
 `install` adds the hooks to the `settings.json` of the profile the skill sits in (`~/.claude` here; override with `GRAPH_PROFILE`) and leaves your other hooks alone. With several profiles, copy the skill into each one and run its own `install`; `uninstall` removes them. Set `GRAPH_LANG=pt` before `install` for Portuguese messages. Needs Python 3 and git.
+
+## video-maker
+
+Makes brand and product videos, from the idea to a finished MP4. It reads your project, proposes three ideas with a recommendation, writes the script and waits for your approval before producing anything:
+
+- Interfaces, text, prices and logos are drawn in code, so they stay sharp. People talking come from the AI video model you already use, with prompts that avoid the generated look.
+- `template/` is a working film: edit one JSON file (brand, scenes, captions, music) and render it in 9:16, 4:5, 1:1 or 16:9, with motion blur, interface sounds and leveled audio. No API key and no npm packages.
+- Every frame depends only on its time, so any second can be checked alone and frames render in parallel.
+- `check.py` measures the finished MP4 and lays out its frames for review. `stitch.py` joins two AI clips into one shot.
+- Guides for ideas, script, direction, people, 3D and delivery.
+
+```bash
+mkdir -p ~/.claude/skills && cp -r skills/video-maker ~/.claude/skills/
+```
+
+Needs FFmpeg, Python 3 with NumPy, Node 22 or newer and a headless Chromium (`npx playwright install chromium-headless-shell`). Blender only for studio 3D. The bundled Archivo font is under the SIL Open Font License.
