@@ -5,6 +5,14 @@ description: Runs a multi-step job as a spec-driven task graph, all the way to t
 
 # /graph
 
+**One task at a time, calmly.** The whole spec stays in the file; only the current task enters the conversation, and the next one arrives when this one passes.
+
+1. No edits before the questions, the spec and `start`.
+2. Think only about the current task. Do not start, prepare or comment on the others, and do not reread the whole spec midway.
+3. Noticed something that belongs to another task? One line in the note, then back to yours.
+4. Before marking it completed: reread what you changed, use the result for real while trying to break it, and say what you ran and what came back.
+5. Finishing one task well matters more than reaching the end quickly.
+
 ```
 G="python3 -I ~/.claude/skills/graph/graph.py"
 $G install                                   # once per profile: writes the hooks into settings.json
@@ -40,7 +48,7 @@ The point is never having to stop halfway. Before asking, read what the session 
 - **Review points.** Which tasks the user wants to see before the agent goes on (`autonomy: "checkpoint"`) and which need a reviewer agent (`review: true`).
 - **When stopping is fine.** What justifies `DECISION:` instead of choosing alone.
 
-Write every answer into `answers` in the spec. They are handed over with every task.
+Write every answer into `answers` in the spec. An answer that matters only to some tasks takes `"tasks": ["t2"]` and arrives only with them; without that field it arrives with every task.
 
 ## 2. Spec
 
@@ -50,12 +58,14 @@ Plan like this:
 - **Wide refactors:** three phases. Expand (the new lives next to the old), migrate in batches (one task per batch), contract (remove the old).
 - **Measured goals** (performance, coverage, size): `metric` with a command, a target and a direction.
 - **Small tasks.** If the expected diff is over the budget, split it.
+- **Outcome, not steps.** `goal` and `spec` say what must be true at the end, the limits and the real cases. The path is decided when the task comes.
+- **Checks that use the thing.** If a task changes behavior, at least one `done_when` uses the result (opens the page, calls the API, runs the command) with a case that tries to break it.
 
-Write the spec (format below), show a 3 to 6 line summary and turn it on. Do not ask for another ok: the questions were the ok.
+Write the spec (format below), show only the titles with each one's done criterion and turn it on. Do not ask for another ok: the questions were the ok.
 
 ## 3. Turn it on
 
-`$G start <spec> ${CLAUDE_SESSION_ID}`. Create the TUI tasks with exactly the subjects the command prints (`[id] title`), mark the current one `in_progress` and start.
+`$G start <spec> ${CLAUDE_SESSION_ID}`. Create the TUI tasks with exactly the subjects the command prints (`[id] title`), mark the current one `in_progress` and start with it alone.
 
 ## 4. Keep going until it is done
 
@@ -63,7 +73,8 @@ Write the spec (format below), show a 3 to 6 line summary and turn it on. Do not
 - Finished: `$G note` with up to 5 lines (decisions, files, what is left; with `review: true`, a `review:` line with what the reviewer found) and mark the TUI task `completed`. The hook runs `done_when` and the guardrails, checks that only `paths` changed, the diff size and the `metric`. Fails: the error comes back, set the task back to `in_progress`, fix it and mark it again. Passes: the next task's spec arrives right away, with the notes of the tasks it depends on.
 - Every failed check spends one attempt (3 per task by default, `max_attempts`). Out of attempts: stop with `BLOCKED: [id] <what you tried>`.
 - Review point (`autonomy: "checkpoint"`): when it passes, stop with `WAITING: review of [id]` and a diff summary. Its dependents are released only by `$G approve` after the user approves.
-- Stopped without a reason: the hook hands the current task back with its spec. Keep going.
+- Stopped without a reason: the hook hands the current task back with its spec. Go back to it, without rushing.
+- Conversation compacted or resumed: another hook hands over the current task again, and only that one. Check what is already done before going on.
 - Stop only with a line that starts with `WAITING:` (CI, build, deploy, a background job), `DECISION:` (something the up-front answers do not cover and that cannot be chosen safely) or `BLOCKED:` (a real blocker).
 - Chose something alone (an interpretation, a value, a changed test, a relaxed rule): record it right away with `$G decide` and keep going.
 - Reality changed (a new task, a split, a new order, a wrong check): copy the spec, edit it and run `$G replan`. The goal, the guardrails and the tasks that already passed do not change. The report lists every replan.
@@ -76,7 +87,7 @@ Run `$G report` and show the table (with attempts), the decisions, the replans, 
 
 ```json
 {
-  "name": "lv-match-fixes",
+  "name": "checkout-fixes",
   "goal": "one sentence with the outcome",
   "cwd": "~/code/project",
   "commit": false,
@@ -87,7 +98,7 @@ Run `$G report` and show the table (with attempts), the decisions, the replans, 
     {"name": "types", "cmd": "npx tsc --noEmit"}
   ],
   "answers": [
-    {"question": "May old tests change?", "answer": "Only when the behavior changed on purpose; record it with decide."}
+    {"question": "May old tests change?", "answer": "Only when the behavior changed on purpose; record it with decide.", "tasks": ["t1"]}
   ],
   "rules": ["rules that apply to every task"],
   "tasks": [

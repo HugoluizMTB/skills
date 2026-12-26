@@ -20,8 +20,10 @@ SAFETY_NUDGES = 25
 CHECK_TIMEOUT = 540
 NOTE_LINES = 5
 DEFAULT_ATTEMPTS = 3
+SAME_EVENT = 5
 DIFF_BUDGET = {"prototype": 800, "production": 400, "library": 300}
-LANG = os.environ.get("GRAPH_LANG", "en")
+LANG_FILE = HOME / "lang"
+LANG = os.environ.get("GRAPH_LANG") or (LANG_FILE.read_text().strip() if LANG_FILE.exists() else "en")
 
 TEXT = {
     "en": {
@@ -49,9 +51,11 @@ TEXT = {
         "red_fail": "Its check fails now, as it should before the work.",
         "finished": "Graph finished. Run `graph.py report <session>` now and show the user the table, the decisions and what is still open.",
         "current": "CURRENT TASK (mark its TUI task in_progress now):",
-        "later": "Later (titles only; each spec arrives when the previous task passes):",
+        "progress": "Task {n} of {total}. Only this one matters now: do not start, prepare or comment on the others. The next spec arrives when this one passes.",
+        "waiting_review": "No task is released: waiting for the user to approve {ids}. Stop with a line `WAITING: review of {ids}`.",
+        "resumed": "The conversation was summarized. This is the task in progress; check what is already done in the working tree before going on.",
         "rules": "Graph rules:",
-        "rule_stop": "Keep working until the graph is finished. Stop only with a line that starts with WAITING: (CI, build, deploy, a background job, a review point), DECISION: (only for something the up-front answers do not cover and you cannot choose safely) or BLOCKED: (a real blocker, or the attempt budget is spent).",
+        "rule_stop": "There is no hurry: finishing this task well matters more than reaching the end. Before marking it completed, reread what you changed and use the result for real, trying to break it. Do not abandon the graph midway: stop only with a line that starts with WAITING: (CI, build, deploy, a background job, a review point), DECISION: (only for something the up-front answers do not cover and you cannot choose safely) or BLOCKED: (a real blocker, or the attempt budget is spent).",
         "rule_decide": "Every choice the user did not explicitly make: choose the option the answers point to, record it right away with `graph.py decide <session> \"<decision>\"`, and keep going.",
         "rule_replan": "The goal and the guardrails are fixed. To add, split or reorder tasks that have not started, edit a copy of the spec and run `graph.py replan <session> <new.json>`.",
         "rule_report": "When the graph ends or you stop with BLOCKED:, run `graph.py report <session>` and show the table, the decisions and what is still open.",
@@ -68,7 +72,7 @@ TEXT = {
         "metric_short": "measured {value} with `{cmd}`, short of {target}.",
         "metric_worse": "Its measure got worse ({value}, best so far {best}). Undo this attempt before the next one.",
         "guard_failed": "guardrail '{name}' failed",
-        "nudge": "Graph '{name}': you stopped while task [{id}] {title} is open, without saying why. Keep going. If you are waiting for CI, a build, a deploy or a background job, write a line 'WAITING: <what>'. If you need the user, 'DECISION: <question>'. If there is a real blocker, 'BLOCKED: <reason>'.",
+        "nudge": "Graph '{name}': you stopped while task [{id}] {title} is open, without saying why. Go back to it calmly, only to it. If you are waiting for CI, a build, a deploy or a background job, write a line 'WAITING: <what>'. If you need the user, 'DECISION: <question>'. If there is a real blocker, 'BLOCKED: <reason>'.",
         "need_blocked": "Graph '{name}': task [{id}] is out of attempts. Write a line `BLOCKED: [{id}] <what you tried and what is still failing>` and run the report.",
         "need_report": "Graph '{name}' finished. Before stopping, run `graph.py report <session>` and show the user the table, the decisions and what is still open.",
         "blocked_git": "Graph '{name}' does not allow commit, push or PR. Leave the changes in the working tree.",
@@ -104,6 +108,7 @@ TEXT = {
         "nothing": "- nothing",
         "tasks": "tasks",
         "summary": "{name}: {done}/{total} done, current {current}",
+        "missing_answer": "an answer points to task {id}, which does not exist",
         "missing_dep": "task {id} depends on {dep}, which does not exist",
     },
     "pt": {
@@ -131,9 +136,11 @@ TEXT = {
         "red_fail": "A verificação falha agora, como deve antes do trabalho.",
         "finished": "Grafo concluído. Rodar `graph.py report <sessão>` agora e mostrar ao usuário a tabela, as decisões e o que ficou aberto.",
         "current": "TAREFA ATUAL (marcar a task da TUI como in_progress agora):",
-        "later": "Depois (só títulos; a spec de cada uma chega quando a anterior passar):",
+        "progress": "Tarefa {n} de {total}. Agora só esta importa: não começar, preparar nem comentar as outras. A spec da próxima chega quando esta passar.",
+        "waiting_review": "Nenhuma tarefa liberada: falta o usuário aprovar {ids}. Parar com uma linha `WAITING: revisão de {ids}`.",
+        "resumed": "A conversa foi resumida. Esta é a tarefa em andamento; conferir no working tree o que já está feito antes de seguir.",
         "rules": "Regras do grafo:",
-        "rule_stop": "Seguir trabalhando até o grafo terminar. Só parar com uma linha começando por WAITING: (CI, build, deploy, tarefa em segundo plano, ponto de revisão), DECISION: (só para o que as respostas do início não cobrem e não dá para escolher com segurança) ou BLOCKED: (impedimento real, ou tentativas esgotadas).",
+        "rule_stop": "Sem pressa: terminar bem esta tarefa vale mais do que chegar ao fim. Antes de marcar concluída, reler o que mudou e usar o resultado de verdade, tentando quebrar. Não abandonar o grafo no meio: só parar com uma linha começando por WAITING: (CI, build, deploy, tarefa em segundo plano, ponto de revisão), DECISION: (só para o que as respostas do início não cobrem e não dá para escolher com segurança) ou BLOCKED: (impedimento real, ou tentativas esgotadas).",
         "rule_decide": "Toda escolha que o usuário não fez explicitamente: escolher o que as respostas indicam, registrar na hora com `graph.py decide <sessão> \"<decisão>\"` e seguir.",
         "rule_replan": "A meta e os guardrails são fixos. Para acrescentar, dividir ou reordenar tarefas que ainda não começaram, editar uma cópia da spec e rodar `graph.py replan <sessão> <nova.json>`.",
         "rule_report": "Ao terminar o grafo ou parar com BLOCKED:, rodar `graph.py report <sessão>` e mostrar a tabela, as decisões e o que ficou aberto.",
@@ -150,7 +157,7 @@ TEXT = {
         "metric_short": "mediu {value} com `{cmd}`, abaixo de {target}.",
         "metric_worse": "A medida piorou ({value}, melhor até agora {best}). Desfazer esta tentativa antes da próxima.",
         "guard_failed": "guardrail '{name}' falhou",
-        "nudge": "Grafo '{name}': você parou com a tarefa [{id}] {title} aberta, sem dizer por quê. Continue. Se está esperando CI, build, deploy ou tarefa em segundo plano, escreva uma linha 'WAITING: <o quê>'. Se precisa do usuário, 'DECISION: <pergunta>'. Se há impedimento real, 'BLOCKED: <motivo>'.",
+        "nudge": "Grafo '{name}': você parou com a tarefa [{id}] {title} aberta, sem dizer por quê. Volte a ela com calma, só a ela. Se está esperando CI, build, deploy ou tarefa em segundo plano, escreva uma linha 'WAITING: <o quê>'. Se precisa do usuário, 'DECISION: <pergunta>'. Se há impedimento real, 'BLOCKED: <motivo>'.",
         "need_blocked": "Grafo '{name}': a tarefa [{id}] esgotou as tentativas. Escreva uma linha `BLOCKED: [{id}] <o que tentou e o que ainda falha>` e rode o relatório.",
         "need_report": "Grafo '{name}' concluído. Antes de parar, rode `graph.py report <sessão>` e mostre ao usuário a tabela, as decisões e o que ficou aberto.",
         "blocked_git": "O grafo '{name}' não permite commit, push nem PR. Deixe as mudanças no working tree.",
@@ -186,6 +193,7 @@ TEXT = {
         "nothing": "- nada",
         "tasks": "tarefas",
         "summary": "{name}: {done}/{total} feitas, atual {current}",
+        "missing_answer": "uma resposta aponta para a tarefa {id}, que não existe",
         "missing_dep": "task {id} depende de {dep}, que não existe",
     },
 }
@@ -272,10 +280,13 @@ def rules_text(spec):
     return "\n".join(f"- {rule}" for rule in rules) or t("none")
 
 
-def answers_text(spec):
+def answers_text(spec, node=None):
     lines = []
     for answer in spec.get("answers", []):
         if isinstance(answer, dict):
+            only = answer.get("tasks")
+            if only and (not node or node["id"] not in only):
+                continue
             lines.append(f"- {answer.get('question', '')} → {answer.get('answer', '')}")
         else:
             lines.append(f"- {answer}")
@@ -389,25 +400,27 @@ def node_text(spec, state, node):
     return "\n".join(line for line in lines if line)
 
 
-def injection(spec, state, header):
+def injection(spec, state, header, keep=False):
     parts = [header]
     if finished(spec, state):
         parts.append(t("finished"))
         return "\n\n".join(parts)
     nxt = ready(spec, state)
     current = nxt[0] if nxt else None
-    if current:
-        state["current"] = current["id"]
-        probe(spec, state, current)
-        parts.append(t("current") + "\n" + node_text(spec, state, current))
-    rest = [task for task in spec["tasks"] if task["id"] not in state["done"] and (not current or task["id"] != current["id"])]
-    if rest:
-        parts.append(t("later") + "\n" + "\n".join(f"- [{task['id']}] {task['title']}" for task in rest))
+    if keep:
+        current = next((task for task in nxt if task["id"] == state.get("current")), current)
+    if not current:
+        parts.append(t("waiting_review", ids=", ".join(f"[{i}]" for i in awaiting_review(spec, state))))
+        return "\n\n".join(parts)
+    state["current"] = current["id"]
+    probe(spec, state, current)
+    parts.append(t("current") + "\n" + node_text(spec, state, current))
+    parts.append(t("progress", n=len(state["done"]) + 1, total=len(spec["tasks"])))
     if spec.get("quality"):
         parts.append(f"{t('quality')}: {spec['quality']}")
     if spec.get("guardrails"):
         parts.append(t("guardrails") + ":\n" + "\n".join(f"- {g['name']}: `{g['cmd']}`" for g in spec["guardrails"]))
-    answers = answers_text(spec)
+    answers = answers_text(spec, current)
     if answers:
         parts.append(answers)
     parts.append(
@@ -509,6 +522,9 @@ def verify(spec, sp, state, node):
     blocked = [d for d in node.get("depends_on", []) if not released(spec, state, d)]
     if blocked:
         return f"[{node['id']}] " + t("deps", deps=", ".join(blocked))
+    recent = state.get("last_failure") or {}
+    if recent.get("id") == node["id"] and time.time() - recent.get("at", 0) < SAME_EVENT:
+        return recent["text"]
     limit = max_attempts(spec, node)
     if state["attempts"].get(node["id"], 0) >= limit:
         return f"[{node['id']}] " + t("exhausted", max=limit, id=node["id"])
@@ -530,7 +546,10 @@ def verify(spec, sp, state, node):
         state["log"].append({"id": node["id"], "at": time.time(), "result": "failed", "why": problems[0][:200]})
         save(sp, state)
         head = t("exhausted", max=limit, id=node["id"]) if used >= limit else t("failed")
-        return f"[{node['id']}] {head}\n\n" + "\n\n".join(problems)
+        text = f"[{node['id']}] {head}\n\n" + "\n\n".join(problems)
+        state["last_failure"] = {"id": node["id"], "at": time.time(), "text": text}
+        save(sp, state)
+        return text
     state["done"].append(node["id"])
     state["nudges"].pop(node["id"], None)
     state["log"].append({"id": node["id"], "at": time.time(), "result": "passed"})
@@ -578,6 +597,10 @@ def validate(spec):
         for dep in task.get("depends_on", []):
             if dep not in ids:
                 sys.exit(t("missing_dep", id=task["id"], dep=dep))
+    for answer in spec.get("answers", []):
+        for task in (answer.get("tasks") or []) if isinstance(answer, dict) else []:
+            if task not in ids:
+                sys.exit(t("missing_answer", id=task))
 
 
 def cmd_start(args):
@@ -766,6 +789,7 @@ HOOKS = {
     "PostToolUse": ("TaskCreate|TaskUpdate", "hook-post-task", 600),
     "PreToolUse": ("Bash", "hook-bash-guard", None),
     "Stop": (None, "hook-stop", 600),
+    "SessionStart": ("compact|resume", "hook-session-start", 600),
 }
 
 
@@ -782,6 +806,9 @@ def cmd_install(args):
     settings = load(path) if path.exists() else {}
     hooks = settings.setdefault("hooks", {})
     script = str(SKILL_DIR / "graph.py")
+    if os.environ.get("GRAPH_LANG"):
+        LANG_FILE.parent.mkdir(parents=True, exist_ok=True)
+        LANG_FILE.write_text(LANG + "\n")
     prefix = f"GRAPH_LANG={LANG} " if LANG != "en" else ""
     for event, (matcher, command, timeout) in HOOKS.items():
         entries = [entry for entry in hooks.get(event, []) if not is_ours(entry)]
@@ -892,9 +919,19 @@ def hook_stop(args):
         print(json.dumps({"decision": "block", "reason": t("need_blocked", name=spec["name"], id=current)}))
         return
     reason = t("nudge", name=spec["name"], id=current, title=node["title"]) + "\n\n" + injection(
-        spec, state, f"{t('active')}: {spec['name']}\n{t('goal')}: {spec['goal']}")
+        spec, state, f"{t('active')}: {spec['name']}\n{t('goal')}: {spec['goal']}", keep=True)
     save(sp, state)
     print(json.dumps({"decision": "block", "reason": reason}))
+
+
+def hook_session_start(args):
+    hook = read_hook()
+    spec, sp, state = context_for(hook)
+    if not spec:
+        return
+    text = injection(spec, state, f"{t('active')}: {spec['name']}\n{t('goal')}: {spec['goal']}\n{t('resumed')}", keep=True)
+    save(sp, state)
+    print(json.dumps({"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}))
 
 
 def hook_bash_guard(args):
@@ -924,6 +961,7 @@ COMMANDS = {
     "hook-post-task": hook_post_task,
     "hook-task-update": hook_post_task,
     "hook-stop": hook_stop,
+    "hook-session-start": hook_session_start,
     "hook-bash-guard": hook_bash_guard,
 }
 
